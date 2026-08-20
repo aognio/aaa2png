@@ -1,0 +1,15 @@
+Agent
+  ↓
+Agentic ASCII Art (AAA)
+  ↓
+aaa2png parser
+  ↓
+Diagram IR
+  ↓
+Layout
+  ↓
+SVG
+  ↓
+resvg + tiny-skia
+  ↓
+PNG (RGBA)

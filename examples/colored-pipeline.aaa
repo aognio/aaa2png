@@ -1,0 +1,59 @@
+Content-Type: multipart/mixed; boundary="aaa2png-boundary"
+
+--aaa2png-boundary
+Content-Type: text/x-aaa; charset=utf-8
+
+Agent {#agent}
+  ↓
+Agentic ASCII Art (AAA) {#aaa}
+  ↓
+aaa2png parser {#parser}
+  ↓
+Diagram IR {#ir}
+  ↓
+Layout {#layout}
+  ↓
+SVG {#svg}
+  ↓
+resvg + tiny-skia {#raster}
+  ↓
+PNG (RGBA) {#png}
+
+--aaa2png-boundary
+Content-Type: text/x-aaa-style; charset=utf-8
+
+@#agent {
+    fill: rebeccapurple;
+    text: white;
+}
+
+@#aaa {
+    fill: linear(135deg, #ffcc00, #ff6600);
+    text: black;
+}
+
+@#parser {
+    fill: rgb(30, 120, 220);
+    text: white;
+}
+
+@#ir {
+    fill: hsv(145, 65%, 70%);
+    text: black;
+}
+
+@#layout {
+    fill: radial(red, blue);
+    text: white;
+}
+
+@#svg {
+    stroke: cyan;
+}
+
+@#png {
+    fill: transparent;
+    stroke: cyan;
+}
+
+--aaa2png-boundary--
