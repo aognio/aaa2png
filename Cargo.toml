@@ -2,9 +2,25 @@
 name = "aaa2png"
 version = "0.1.0"
 edition = "2024"
+description = "Agentic ASCII Art to SVG and transparent PNG"
+license = "MIT"
+repository = "https://github.com/aognio/aaa2png"
+homepage = "https://github.com/aognio/aaa2png"
+readme = "README.md"
+keywords = ["ascii", "diagram", "svg", "png", "agentic"]
+categories = ["command-line-utilities", "graphics", "parser-implementations"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
+
+[[bin]]
+name = "aaa2png"
+path = "src/main.rs"
+required-features = ["cli"]
 
 [dependencies]
-clap = { version = "4.6.6", features = ["derive"] }
+clap = { version = "4.6.6", features = ["derive"], optional = true }
 csscolorparser = "0.8.3"
 fontdb = "0.24.0"
 mail-parser = "0.11.7"
