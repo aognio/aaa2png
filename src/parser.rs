@@ -51,9 +51,11 @@ pub fn parse(source: &str) -> Result<Diagram, String> {
         match ConnectorKind::classify(line) {
             ConnectorKind::None => {
                 let id = nodes.len();
+                let (text, label) = split_label(line);
                 nodes.push(Node {
                     id,
-                    text: line.to_string(),
+                    label,
+                    text: text.to_string(),
                 });
                 if let Some(from) = pending_from {
                     edges.push(Edge {
@@ -88,6 +90,24 @@ pub fn parse(source: &str) -> Result<Diagram, String> {
     }
 
     Ok(Diagram { nodes, edges })
+}
+
+/// Split a trailing `{#id}` annotation from node text.
+fn split_label(line: &str) -> (&str, Option<String>) {
+    if let Some(open) = line.rfind("{#") {
+        let after = &line[open + 2..];
+        if let Some(name) = after.strip_suffix('}') {
+            let name = name.trim();
+            if !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+            {
+                return (line[..open].trim(), Some(name.to_string()));
+            }
+        }
+    }
+    (line, None)
 }
 
 #[cfg(test)]
@@ -140,5 +160,13 @@ mod tests {
         assert_eq!(diagram.nodes.len(), 2);
         assert_eq!(diagram.nodes[0].text, "SVG");
         assert_eq!(diagram.nodes[1].text, "resvg + tiny-skia");
+    }
+
+    #[test]
+    fn node_id_annotation_is_stripped_from_text() {
+        let diagram = parse("Agent {#agent}\n↓\nParser").unwrap();
+        assert_eq!(diagram.nodes[0].text, "Agent");
+        assert_eq!(diagram.nodes[0].label.as_deref(), Some("agent"));
+        assert_eq!(diagram.nodes[1].label, None);
     }
 }

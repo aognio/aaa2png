@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use aaa2png::Options;
+use aaa2png::{Options, Paint};
 
 #[test]
 fn parses_pipeline_into_three_nodes_and_two_edges() {
@@ -23,6 +23,81 @@ fn parses_ascii_bar_arrow_pipeline() {
 }
 
 #[test]
+fn node_id_annotation_becomes_label_not_text() {
+    let diagram = aaa2png::parse("Agent {#agent}\n↓\nParser").unwrap();
+    assert_eq!(diagram.nodes[0].text, "Agent");
+    assert_eq!(diagram.nodes[0].label.as_deref(), Some("agent"));
+    assert_eq!(diagram.nodes[1].label, None);
+}
+
+#[test]
+fn plain_aaa_falls_back_without_mime() {
+    let doc = aaa2png::parse_document("A\n↓\nB").unwrap();
+    assert_eq!(doc.diagram.nodes.len(), 2);
+    assert!(doc.styles.rules.is_empty());
+}
+
+#[test]
+fn mime_document_yields_aaa_and_style_parts() {
+    let source = include_str!("../examples/colored-pipeline.aaa");
+    let doc = aaa2png::parse_document(source).unwrap();
+    assert_eq!(doc.diagram.nodes.len(), 8);
+    assert_eq!(doc.diagram.edges.len(), 7);
+    assert_eq!(doc.diagram.nodes[0].text, "Agent");
+    assert_eq!(doc.diagram.nodes[0].label.as_deref(), Some("agent"));
+    assert_eq!(doc.styles.rules.len(), 7);
+}
+
+#[test]
+fn colors_parse_and_normalize() {
+    assert_eq!(
+        aaa2png::Color::css("rebeccapurple"),
+        Some(aaa2png::Color {
+            r: 0x66,
+            g: 0x33,
+            b: 0x99,
+            a: 0xff
+        })
+    );
+    assert_eq!(
+        aaa2png::Color::css("rgb(255, 0, 0)"),
+        Some(aaa2png::Color {
+            r: 255,
+            g: 0,
+            b: 0,
+            a: 255
+        })
+    );
+    assert!(aaa2png::Color::css("hsv(120, 100%, 100%)").is_some());
+    assert_eq!(aaa2png::Color::css("rgba(255, 0, 0, 0.5)").unwrap().a, 128);
+    assert_eq!(aaa2png::Color::css("#ff000080").unwrap().a, 128);
+}
+
+#[test]
+fn gradient_parses_to_paint() {
+    let styles = aaa2png::parse_styles("@#a { fill: linear(90deg, red, blue); }").unwrap();
+    let paint = styles.rules[0].style.fill.as_ref().unwrap();
+    assert!(matches!(paint, Paint::LinearGradient(_)));
+}
+
+#[test]
+fn explicit_annotation_overrides_default_theme() {
+    let source = "Content-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: text/x-aaa\n\nAgent {#agent}\n↓\nParser\n\n--b\nContent-Type: text/x-aaa-style\n\n@#agent { fill: rebeccapurple; }\n\n--b--";
+    let doc = aaa2png::parse_document(source).unwrap();
+    let resolved = aaa2png::resolve(&doc.diagram, &doc.styles, &aaa2png::Theme::default());
+    assert_eq!(
+        resolved[0].fill,
+        Paint::Solid(aaa2png::Color {
+            r: 0x66,
+            g: 0x33,
+            b: 0x99,
+            a: 0xff
+        })
+    );
+    assert_eq!(resolved[1].fill, aaa2png::Theme::default().node_fill);
+}
+
+#[test]
 fn svg_contains_expected_labels() {
     let source = "Agent\n↓\nParser\n↓\nRenderer";
     let svg = aaa2png::render_svg_from_source(source, &Options::default()).unwrap();
@@ -34,6 +109,17 @@ fn svg_contains_expected_labels() {
     assert!(svg.contains("<rect"));
     assert!(svg.contains("<text"));
     assert!(svg.contains("<line"));
+}
+
+#[test]
+fn colored_svg_has_gradients_and_no_annotations() {
+    let source = include_str!("../examples/colored-pipeline.aaa");
+    let svg = aaa2png::render_svg_from_source(source, &Options::default()).unwrap();
+    assert!(svg.contains("<linearGradient"));
+    assert!(svg.contains("<radialGradient"));
+    assert!(svg.contains("#663399"));
+    assert!(!svg.contains("{#agent}"));
+    assert!(!svg.contains("{#png}"));
 }
 
 #[test]
@@ -80,4 +166,24 @@ fn png_is_rgba_transparent_with_content() {
         bytes.chunks_exact(4).any(|p| p[3] != 0),
         "diagram content must be non-transparent"
     );
+}
+
+#[test]
+fn colored_png_stays_transparent_even_with_colors() {
+    let source = include_str!("../examples/colored-pipeline.aaa");
+    let bytes = aaa2png::render_png_from_source(source, &Options::default()).unwrap();
+
+    let mut decoder = png::Decoder::new(Cursor::new(&bytes[..]));
+    decoder.set_transformations(png::Transformations::IDENTITY);
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0u8; reader.output_buffer_size().expect("no output size")];
+    let info = reader.next_frame(&mut buf).unwrap();
+    let (w, h) = (info.width as usize, info.height as usize);
+    let bytes = &buf[..w * h * 4];
+
+    assert_eq!(bytes[3], 0);
+    assert_eq!(bytes[(w - 1) * 4 + 3], 0);
+    assert_eq!(bytes[(h - 1) * w * 4 + 3], 0);
+    assert_eq!(bytes[((h - 1) * w + w - 1) * 4 + 3], 0);
+    assert!(bytes.chunks_exact(4).any(|p| p[3] != 0));
 }

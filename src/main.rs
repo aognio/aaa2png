@@ -116,11 +116,12 @@ fn render(args: RenderArgs) -> Result<(), Error> {
 
 fn check(args: CheckArgs) -> Result<(), Error> {
     let source = read_input(&args.input)?;
-    let diagram = aaa2png::parse(&source)?;
+    let doc = aaa2png::parse_document(&source)?;
     println!(
-        "OK: {} nodes, {} edges",
-        diagram.nodes.len(),
-        diagram.edges.len()
+        "OK: {} nodes, {} edges, {} style rules",
+        doc.diagram.nodes.len(),
+        doc.diagram.edges.len(),
+        doc.styles.rules.len()
     );
     Ok(())
 }
