@@ -187,3 +187,120 @@ fn colored_png_stays_transparent_even_with_colors() {
     assert_eq!(bytes[((h - 1) * w + w - 1) * 4 + 3], 0);
     assert!(bytes.chunks_exact(4).any(|p| p[3] != 0));
 }
+
+#[test]
+fn dangling_connector_is_a_parse_error() {
+    assert!(aaa2png::parse("A\n↓").is_err());
+    assert!(aaa2png::parse("A\n|").is_err());
+    assert!(aaa2png::parse_document("A\nv").is_err());
+}
+
+#[test]
+fn empty_and_whitespace_only_sources_error() {
+    assert!(aaa2png::parse("").is_err());
+    assert!(aaa2png::parse("  \n \n").is_err());
+}
+
+#[test]
+fn rendering_is_deterministic() {
+    let source = include_str!("../examples/colored-pipeline.aaa");
+    let a = aaa2png::render_svg_from_source(source, &Options::default()).unwrap();
+    let b = aaa2png::render_svg_from_source(source, &Options::default()).unwrap();
+    assert_eq!(a, b);
+}
+
+#[test]
+fn whitespace_variants_produce_identical_svg() {
+    let compact = aaa2png::render_svg_from_source("Agent\n↓\nParser", &Options::default()).unwrap();
+    let spacious =
+        aaa2png::render_svg_from_source("   Agent\n     ↓\n   Parser", &Options::default())
+            .unwrap();
+    assert_eq!(compact, spacious);
+}
+
+#[test]
+fn special_characters_are_xml_escaped() {
+    let svg = aaa2png::render_svg_from_source("A & B <rust> \"quoted\"\n↓\nC", &Options::default())
+        .unwrap();
+    assert!(
+        svg.contains("A &amp; B &lt;rust&gt; &quot;quoted&quot;"),
+        "{svg}"
+    );
+}
+
+#[test]
+fn scale_only_changes_raster_size_not_svg() {
+    let source = "Agent\n↓\nParser";
+    let svg1 = aaa2png::render_svg_from_source(source, &Options::default()).unwrap();
+    let options = Options {
+        scale: 3.0,
+        ..Options::default()
+    };
+    let svg3 = aaa2png::render_svg_from_source(source, &options).unwrap();
+    assert_eq!(svg1, svg3, "scale must not leak into SVG");
+
+    let png1 = aaa2png::render_png_from_source(source, &Options::default()).unwrap();
+    let png3 = aaa2png::render_png_from_source(source, &options).unwrap();
+    let w1 = png_width(&png1);
+    let w3 = png_width(&png3);
+    assert!(w3 > w1, "3x scale must produce a wider PNG");
+}
+
+#[test]
+fn padding_grows_the_canvas() {
+    let source = "Agent\n↓\nParser";
+    let base = aaa2png::render_svg_from_source(source, &Options::default()).unwrap();
+    let options = Options {
+        padding: 80.0,
+        ..Options::default()
+    };
+    let padded = aaa2png::render_svg_from_source(source, &options).unwrap();
+    assert_ne!(base, padded);
+    assert!(
+        svg_height(&padded) > svg_height(&base),
+        "larger padding must increase canvas height"
+    );
+}
+
+#[test]
+fn mime_with_invalid_styles_is_an_error() {
+    let source = "Content-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: text/x-aaa\n\nA\n↓\nB\n\n--b\nContent-Type: text/x-aaa-style\n\n@#a { fill: notacolor; }\n\n--b--";
+    assert!(aaa2png::parse_document(source).is_err());
+}
+
+#[test]
+fn resolved_stroke_and_text_override_theme() {
+    let source = "Content-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: text/x-aaa\n\nA {#a}\n↓\nB\n\n--b\nContent-Type: text/x-aaa-style\n\n@#a { stroke: navy; text: white; }\n\n--b--";
+    let doc = aaa2png::parse_document(source).unwrap();
+    let resolved = aaa2png::resolve(&doc.diagram, &doc.styles, &aaa2png::Theme::default());
+    let theme = aaa2png::Theme::default();
+    assert_ne!(resolved[0].stroke, theme.node_stroke);
+    assert_ne!(resolved[0].text, theme.node_text);
+    assert_eq!(
+        resolved[0].stroke,
+        aaa2png::Paint::Solid(aaa2png::Color {
+            r: 0,
+            g: 0,
+            b: 0x80,
+            a: 0xff,
+        })
+    );
+    assert_eq!(
+        resolved[1].stroke, theme.node_stroke,
+        "unstyled node keeps theme"
+    );
+}
+
+fn png_width(bytes: &[u8]) -> u32 {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::IDENTITY);
+    let reader = decoder.read_info().unwrap();
+    reader.info().width
+}
+
+fn svg_height(svg: &str) -> f32 {
+    let marker = "height=\"";
+    let start = svg.find(marker).unwrap() + marker.len();
+    let end = svg[start..].find('"').unwrap() + start;
+    svg[start..end].parse().unwrap()
+}

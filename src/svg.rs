@@ -171,10 +171,107 @@ fn paint_attr(paint: &Paint, grad_ref: String) -> String {
 }
 
 fn fmt(value: f32) -> String {
-    let v = (value * 100.0).round() / 100.0;
+    let mut v = (value * 100.0).round() / 100.0;
+    if v == 0.0 {
+        v = 0.0;
+    }
     if v.fract() == 0.0 {
         format!("{v:.0}")
     } else {
         format!("{v}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes_xml_specials() {
+        assert_eq!(
+            escape("A < B & C > D \"quote\" 'apos'"),
+            "A &lt; B &amp; C &gt; D &quot;quote&quot; &apos;apos&apos;"
+        );
+    }
+
+    #[test]
+    fn fmt_rounds_and_omits_fractional_zeros() {
+        assert_eq!(fmt(24.0), "24");
+        assert_eq!(fmt(24.5), "24.5");
+        assert_eq!(fmt(1.234), "1.23");
+        assert_eq!(fmt(-0.001), "0");
+    }
+
+    #[test]
+    fn linear_geometry_follows_css_convention() {
+        let node = crate::layout::PlacedNode {
+            id: 0,
+            text: "A".into(),
+            x: 10.0,
+            y: 20.0,
+            width: 100.0,
+            height: 40.0,
+            baseline: 30.0,
+        };
+        let (x1, y1, _x2, y2) = linear_geometry(0.0, &node);
+        assert!((x1 - 60.0).abs() < 1e-3, "0deg vertical: x centered");
+        assert!(y1 > y2, "0deg starts at bottom, ends at top (y decreases)");
+        let (x1, _y1, x2, y2) = linear_geometry(90.0, &node);
+        assert!(x1 < x2, "90deg points right");
+        assert!((y2 - 40.0).abs() < 1e-3, "90deg horizontal: y centered");
+    }
+
+    #[test]
+    fn gradient_uses_url_reference_and_deterministic_ids() {
+        let diagram = crate::model::Diagram {
+            nodes: vec![crate::model::Node {
+                id: 0,
+                label: Some("a".into()),
+                text: "A".into(),
+            }],
+            edges: vec![],
+        };
+        let styles = crate::style::parse_styles("@#a { fill: linear(90deg, red, blue); }").unwrap();
+        let resolved = crate::style::resolve(&diagram, &styles, &crate::style::Theme::default());
+        let scene = crate::layout::layout(&diagram, &crate::layout::Options::default()).unwrap();
+        let svg = serialize(&scene, &resolved, &crate::layout::Options::default());
+        assert!(svg.contains("<linearGradient id=\"grad-0-fill\""), "{svg}");
+        assert!(svg.contains("fill=\"url(#grad-0-fill)\""), "{svg}");
+        assert!(svg.contains("#ff0000"), "first stop red");
+        assert!(svg.contains("#0000ff"), "second stop blue");
+    }
+
+    #[test]
+    fn text_labels_are_escaped_in_output() {
+        let diagram = crate::model::Diagram {
+            nodes: vec![crate::model::Node {
+                id: 0,
+                label: None,
+                text: "A & B <C>".into(),
+            }],
+            edges: vec![],
+        };
+        let resolved = crate::style::resolve(
+            &diagram,
+            &crate::style::StyleSet::default(),
+            &crate::style::Theme::default(),
+        );
+        let scene = crate::layout::layout(&diagram, &crate::layout::Options::default()).unwrap();
+        let svg = serialize(&scene, &resolved, &crate::layout::Options::default());
+        assert!(svg.contains("A &amp; B &lt;C&gt;"), "{svg}");
+        assert!(!svg.contains("A & B <C>"));
+    }
+
+    #[test]
+    fn empty_scene_emits_no_background_rect() {
+        let diagram = crate::model::Diagram {
+            nodes: vec![],
+            edges: vec![],
+        };
+        let resolved = vec![];
+        let scene = crate::layout::layout(&diagram, &crate::layout::Options::default()).unwrap();
+        let svg = serialize(&scene, &resolved, &crate::layout::Options::default());
+        assert!(!svg.contains("<rect"), "no background rect in empty scene");
+        assert!(svg.contains("<marker id=\"arrow\""));
     }
 }

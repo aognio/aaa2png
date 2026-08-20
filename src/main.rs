@@ -1,17 +1,23 @@
-use std::io::Read;
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use aaa2png::{Error, Options};
 use clap::Parser;
 
+fn is_stdout(path: &Path) -> bool {
+    path.to_str() == Some("-")
+}
+
 #[derive(clap::Parser)]
 #[command(
     name = "aaa2png",
     version,
+    author = "Antonio Ognio <aognio@gmail.com>",
     about = "Agentic ASCII Art to SVG and transparent PNG",
     long_about = "Converts the simple ASCII diagrams naturally produced by LLMs and humans \
-                  into deterministic, presentation-ready SVG and transparent RGBA PNG graphics."
+                  into deterministic, presentation-ready SVG and transparent RGBA PNG graphics.",
+    after_help = "License: MIT - Copyright (c) 2026 Antonio Ognio"
 )]
 struct RenderArgs {
     /// Input .aaa file, or "-" for stdin
@@ -46,7 +52,9 @@ enum Format {
 #[command(
     name = "aaa2png",
     version,
-    about = "Validate AAA source without rendering"
+    author = "Antonio Ognio <aognio@gmail.com>",
+    about = "Validate AAA source without rendering",
+    after_help = "License: MIT - Copyright (c) 2026 Antonio Ognio"
 )]
 struct CheckArgs {
     /// Input .aaa file, or "-" for stdin
@@ -82,25 +90,30 @@ fn render(args: RenderArgs) -> Result<(), Error> {
 
     let format = match (args.format, &args.output) {
         (Some(f), _) => f,
-        (None, Some(path)) => match path.extension().and_then(|e| e.to_str()) {
+        (None, Some(path)) if !is_stdout(path) => match path.extension().and_then(|e| e.to_str()) {
             Some("png") => Format::Png,
             Some("svg") => Format::Svg,
             _ => Format::Svg,
         },
+        (None, Some(_)) => Format::Svg,
         (None, None) => Format::Svg,
     };
 
     match format {
         Format::Svg => {
             let svg = aaa2png::render_svg_from_source(&source, &options)?;
-            match args.output {
+            match &args.output {
+                Some(path) if is_stdout(path) => print!("{svg}"),
                 Some(path) => std::fs::write(path, svg)?,
                 None => print!("{svg}"),
             }
         }
         Format::Png => {
             let png = aaa2png::render_png_from_source(&source, &options)?;
-            match args.output {
+            match &args.output {
+                Some(path) if is_stdout(path) => {
+                    std::io::stdout().write_all(&png)?;
+                }
                 Some(path) => std::fs::write(path, png)?,
                 None => {
                     return Err(Error::Io(std::io::Error::new(

@@ -332,4 +332,128 @@ mod tests {
         );
         assert_eq!(resolved[1].fill, theme.node_fill);
     }
+
+    #[test]
+    fn stroke_and_text_properties_apply() {
+        let styles = parse_styles("@#a { stroke: navy; text: white; }").unwrap();
+        let rule = &styles.rules[0].style;
+        assert!(matches!(rule.stroke, Some(Paint::Solid(_))));
+        assert!(matches!(rule.text, Some(Paint::Solid(_))));
+        assert_eq!(rule.fill, None);
+    }
+
+    #[test]
+    fn radial_gradient_parses() {
+        let paint = parse_paint("radial(red, blue)").unwrap();
+        assert!(matches!(paint, Paint::RadialGradient(_)));
+    }
+
+    #[test]
+    fn gradient_needs_at_least_two_colors() {
+        assert!(parse_paint("linear(90deg, red)").is_err());
+        assert!(parse_paint("radial(red)").is_err());
+    }
+
+    #[test]
+    fn linear_angle_must_be_degrees() {
+        assert!(parse_paint("linear(90, red, blue)").is_err());
+        assert!(parse_paint("linear(xdeg, red, blue)").is_err());
+        assert!(parse_paint("linear(90deg)").is_err());
+    }
+
+    #[test]
+    fn invalid_color_errors() {
+        assert!(parse_paint("notacolor").is_err());
+        assert!(parse_paint("linear(90deg, red, definitely-not-a-color)").is_err());
+    }
+
+    #[test]
+    fn three_stop_gradient_interpolates_positions() {
+        let paint = parse_paint("linear(90deg, red, green, blue)").unwrap();
+        match paint {
+            Paint::LinearGradient(g) => {
+                assert_eq!(g.stops.len(), 3);
+                assert_eq!(g.stops[0].position, 0.0);
+                assert_eq!(g.stops[1].position, 0.5);
+                assert_eq!(g.stops[2].position, 1.0);
+            }
+            other => panic!("expected linear gradient, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn unknown_property_errors() {
+        assert!(parse_styles("@#a { foo: red; }").is_err());
+    }
+
+    #[test]
+    fn missing_brace_errors() {
+        assert!(parse_styles("@#a fill: red;").is_err());
+    }
+
+    #[test]
+    fn unterminated_rule_errors() {
+        assert!(parse_styles("@#a {\n  fill: red;").is_err());
+    }
+
+    #[test]
+    fn empty_selector_errors() {
+        assert!(parse_styles("@#{ fill: red; }").is_err());
+    }
+
+    #[test]
+    fn empty_value_errors() {
+        assert!(parse_styles("@#a { fill: ; }").is_err());
+    }
+
+    #[test]
+    fn rule_for_unknown_node_is_ignored() {
+        let diagram = crate::model::Diagram {
+            nodes: vec![crate::model::Node {
+                id: 0,
+                label: None,
+                text: "A".to_string(),
+            }],
+            edges: vec![],
+        };
+        let styles = parse_styles("@#ghost { fill: red; }").unwrap();
+        let resolved = resolve(&diagram, &styles, &Theme::default());
+        assert_eq!(resolved[0].fill, Theme::default().node_fill);
+    }
+
+    #[test]
+    fn first_matching_rule_wins() {
+        let diagram = crate::model::Diagram {
+            nodes: vec![crate::model::Node {
+                id: 0,
+                label: Some("a".to_string()),
+                text: "A".to_string(),
+            }],
+            edges: vec![],
+        };
+        let styles = parse_styles("@#a { fill: red; }\n@#a { fill: blue; }").unwrap();
+        let resolved = resolve(&diagram, &styles, &Theme::default());
+        assert_eq!(
+            resolved[0].fill,
+            Paint::Solid(Color {
+                r: 255,
+                g: 0,
+                b: 0,
+                a: 255
+            })
+        );
+    }
+
+    #[test]
+    fn solid_css_for_gradient_uses_first_stop() {
+        let paint = parse_paint("linear(90deg, red, blue)").unwrap();
+        assert_eq!(paint.solid_css(), "#ff0000");
+    }
+
+    #[test]
+    fn one_line_and_multi_line_rules_are_equivalent() {
+        let one = parse_styles("@#a { fill: red; stroke: navy; }").unwrap();
+        let multi = parse_styles("@#a {\n  fill: red;\n  stroke: navy;\n}\n").unwrap();
+        assert_eq!(one, multi);
+    }
 }

@@ -89,6 +89,10 @@ pub fn parse(source: &str) -> Result<Diagram, String> {
         }
     }
 
+    if phase != ConnectorKind::None {
+        return Err("connector has no following node".to_string());
+    }
+
     Ok(Diagram { nodes, edges })
 }
 
@@ -168,5 +172,72 @@ mod tests {
         assert_eq!(diagram.nodes[0].text, "Agent");
         assert_eq!(diagram.nodes[0].label.as_deref(), Some("agent"));
         assert_eq!(diagram.nodes[1].label, None);
+    }
+
+    #[test]
+    fn mixed_connector_kinds_parse() {
+        let diagram = parse("A\n|\nv\nB\n│\n↓\nC\nV\nD").unwrap();
+        assert_eq!(diagram.nodes.len(), 4);
+        assert_eq!(diagram.edges.len(), 3);
+        assert_eq!((diagram.edges[0].from, diagram.edges[0].to), (0, 1));
+        assert_eq!((diagram.edges[1].from, diagram.edges[1].to), (1, 2));
+        assert_eq!((diagram.edges[2].from, diagram.edges[2].to), (2, 3));
+    }
+
+    #[test]
+    fn shaft_chain_then_arrow_is_valid() {
+        let diagram = parse("A\n|\n|\n|\nv\nB").unwrap();
+        assert_eq!(diagram.nodes.len(), 2);
+        assert_eq!(diagram.edges.len(), 1);
+    }
+
+    #[test]
+    fn shaft_after_arrowhead_errors() {
+        assert!(parse("A\nv\n|\nB").is_err());
+    }
+
+    #[test]
+    fn trailing_arrow_without_target_errors() {
+        assert!(parse("A\n↓").is_err());
+        assert!(parse("A\nv").is_err());
+    }
+
+    #[test]
+    fn trailing_shaft_without_target_errors() {
+        assert!(parse("A\n|").is_err());
+    }
+
+    #[test]
+    fn empty_source_errors() {
+        assert!(parse("").is_err());
+        assert!(parse("   \n\n  ").is_err());
+    }
+
+    #[test]
+    fn malformed_label_stays_as_text() {
+        let diagram = parse("Agent {#bad id}\n↓\nParser").unwrap();
+        assert_eq!(diagram.nodes[0].text, "Agent {#bad id}");
+        assert_eq!(diagram.nodes[0].label, None);
+    }
+
+    #[test]
+    fn empty_label_braces_are_not_a_label() {
+        let diagram = parse("Agent {#}\n↓\nParser").unwrap();
+        assert_eq!(diagram.nodes[0].text, "Agent {#}");
+        assert_eq!(diagram.nodes[0].label, None);
+    }
+
+    #[test]
+    fn label_on_final_node_is_kept() {
+        let diagram = parse("A\n↓\nB {#last}").unwrap();
+        assert_eq!(diagram.nodes[1].text, "B");
+        assert_eq!(diagram.nodes[1].label.as_deref(), Some("last"));
+    }
+
+    #[test]
+    fn trailing_blank_lines_are_ignored() {
+        let diagram = parse("A\n↓\nB\n\n\n").unwrap();
+        assert_eq!(diagram.nodes.len(), 2);
+        assert_eq!(diagram.edges.len(), 1);
     }
 }

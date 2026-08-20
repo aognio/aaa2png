@@ -42,10 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   explicit precedence over the built-in default theme.
 - CLI:
   - `aaa2png <input> -o output.(png|svg)`; format inferred from extension.
-  - stdin via `-`.
+  - stdin via `-` (both input and output `-o -`).
   - `aaa2png check <input>` validation subcommand.
   - `--format`, `--scale`, `--padding`, `--font-size`, `--font-family`.
-  - `--help` and `--version`.
+  - `--help` and `--version` (0.1.0), with author and license metadata.
 - Examples: `examples/pipeline.aaa` (plain) and `examples/colored-pipeline.aaa`
   (MIME + styles). Generated images in `assets/images/examples/`.
 - Tests: parser, node IDs, colors, gradients, MIME envelope, style resolution,
@@ -56,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Connector classification treats words containing `v`/`V` (e.g. `SVG`,
   `resvg + tiny-skia`) as node text, not arrows.
+- `-o -` writes output to stdout instead of creating a literal file named `-`.
+- `fmt` normalizes negative zero to zero.
+- MIME body extraction strips trailing newlines before boundary markers.
+- Dangling connectors at EOF (e.g. `A\n↓`) now produce a parse error.
 
 ### Known limitations (v0.1)
 - Only vertical pipelines are parsed; horizontal pipelines, branches, boxes,
