@@ -2,6 +2,10 @@
 
 **Agentic ASCII Art to PNG**
 
+<p align="center">
+  <img src="https://github.com/aognio/aaa2png/blob/wip/assets/images/aaa2png-mascot-art.png" alt="aaa2png mascot" width="320">
+</p>
+
 Deterministic ASCII diagrams from LLMs to presentation-ready transparent PNG/SVG.
 
 `aaa2png` converts the simple ASCII diagrams that LLMs and humans naturally produce into
@@ -235,4 +239,4 @@ Known limitations for v0.1:
 
 MIT License - Copyright (c) 2026 Antonio Ognio
 
-Made with ❤️ from 🇵🇪. El Perú es clave 🔑.
+Made with ❤️  from 🇵🇪. El Perú es clave 🔑.
