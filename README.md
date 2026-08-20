@@ -50,6 +50,28 @@ aaa2png --version
 
 The output format is inferred from the `-o` extension (`.png` / `.svg`); it can be forced with `--format png|svg`. Without `-o`, SVG is written to stdout.
 
+## Installation
+
+### From source via cargo
+
+```bash
+cargo install --path .          # installs `aaa2png` into your cargo bin directory
+```
+
+### Production build + install to /usr/local/bin
+
+```bash
+make install                    # builds --release and copies to /usr/local/bin
+```
+
+Or with a custom prefix:
+
+```bash
+make install PREFIX="$HOME"     # copies to $HOME/bin
+```
+
+Other targets: `make build`, `make release`, `make test`, `make lint`, `make check`, `make clean`, `make uninstall`.
+
 ## Options
 
 | Option | Description |
