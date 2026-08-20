@@ -14,9 +14,13 @@ model involved. The source text is parsed into a semantic Diagram IR, laid out
 deterministically, and rendered to real vector SVG that is then rasterized to true
 RGBA transparency.
 
-![Pipeline example](https://github.com/aognio/aaa2png/blob/wip/assets/images/examples/pipeline.png)
+<p align="center">
+  <img src="https://github.com/aognio/aaa2png/blob/wip/assets/images/examples/pipeline.png" alt="Pipeline example">
+</p>
 
-![Colored pipeline example](https://github.com/aognio/aaa2png/blob/wip/assets/images/examples/colored-pipeline.png)
+<p align="center">
+  <img src="https://github.com/aognio/aaa2png/blob/wip/assets/images/examples/colored-pipeline.png" alt="Colored pipeline example">
+</p>
 
 ## Features
 
