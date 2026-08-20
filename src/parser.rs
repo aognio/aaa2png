@@ -1,0 +1,144 @@
+use crate::model::{Diagram, Direction, Edge, Node};
+
+const ARROW_CHARS: &[char] = &['↓', 'v', 'V'];
+const BAR_CHARS: &[char] = &['|', '│'];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConnectorKind {
+    None,
+    Shaft,
+    Arrow,
+}
+
+impl ConnectorKind {
+    fn classify(line: &str) -> Self {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return ConnectorKind::None;
+        }
+        let is_connector = trimmed
+            .chars()
+            .all(|c| c.is_whitespace() || ARROW_CHARS.contains(&c) || BAR_CHARS.contains(&c));
+        if !is_connector {
+            return ConnectorKind::None;
+        }
+        if trimmed.chars().any(|c| ARROW_CHARS.contains(&c)) {
+            ConnectorKind::Arrow
+        } else {
+            ConnectorKind::Shaft
+        }
+    }
+}
+
+pub fn parse(source: &str) -> Result<Diagram, String> {
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut edges: Vec<Edge> = Vec::new();
+
+    let lines: Vec<&str> = source.lines().map(|l| l.trim_end()).collect();
+
+    let first = lines.iter().position(|l| !l.trim().is_empty());
+    let last = lines.iter().rposition(|l| !l.trim().is_empty());
+    let (first, last) = match (first, last) {
+        (Some(a), Some(b)) => (a, b),
+        _ => return Err("no content found in source".to_string()),
+    };
+
+    let mut pending_from: Option<crate::model::NodeId> = None;
+    let mut phase = ConnectorKind::None;
+
+    for raw in &lines[first..=last] {
+        let line = raw.trim();
+        match ConnectorKind::classify(line) {
+            ConnectorKind::None => {
+                let id = nodes.len();
+                nodes.push(Node {
+                    id,
+                    text: line.to_string(),
+                });
+                if let Some(from) = pending_from {
+                    edges.push(Edge {
+                        from,
+                        to: id,
+                        direction: Direction::Down,
+                    });
+                }
+                pending_from = Some(id);
+                phase = ConnectorKind::None;
+            }
+            kind => {
+                if pending_from.is_none() {
+                    return Err("connector has no preceding node".to_string());
+                }
+                match kind {
+                    ConnectorKind::Shaft => {
+                        if phase == ConnectorKind::Arrow {
+                            return Err("unexpected connector: shaft after arrowhead".to_string());
+                        }
+                    }
+                    ConnectorKind::Arrow => {
+                        if phase == ConnectorKind::Arrow {
+                            return Err("unexpected connector: duplicate arrowhead".to_string());
+                        }
+                    }
+                    ConnectorKind::None => unreachable!(),
+                }
+                phase = kind;
+            }
+        }
+    }
+
+    Ok(Diagram { nodes, edges })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_vertical_unicode_pipeline() {
+        let diagram = parse("A\n↓\nB\n↓\nC").unwrap();
+        assert_eq!(diagram.nodes.len(), 3);
+        assert_eq!(diagram.edges.len(), 2);
+        assert_eq!(diagram.nodes[0].text, "A");
+        assert_eq!(diagram.nodes[2].text, "C");
+        assert_eq!(diagram.edges[0].from, 0);
+        assert_eq!(diagram.edges[0].to, 1);
+        assert_eq!(diagram.edges[1].from, 1);
+        assert_eq!(diagram.edges[1].to, 2);
+    }
+
+    #[test]
+    fn parses_ascii_bar_arrow() {
+        let diagram = parse("A\n|\nv\nB").unwrap();
+        assert_eq!(diagram.nodes.len(), 2);
+        assert_eq!(diagram.edges.len(), 1);
+        assert_eq!(diagram.edges[0].from, 0);
+        assert_eq!(diagram.edges[0].to, 1);
+    }
+
+    #[test]
+    fn whitespace_is_forgiving() {
+        let a = parse("Agent\n  ↓\nParser").unwrap();
+        let b = parse("   Agent\n     ↓\n   Parser").unwrap();
+        assert_eq!(a.nodes.len(), b.nodes.len());
+        assert_eq!(a.edges.len(), b.edges.len());
+    }
+
+    #[test]
+    fn edge_without_preceding_node_errors() {
+        assert!(parse("↓\nAgent").is_err());
+    }
+
+    #[test]
+    fn duplicate_arrowhead_errors() {
+        assert!(parse("Agent\n↓\n↓\nParser").is_err());
+    }
+
+    #[test]
+    fn words_containing_arrow_letters_are_text() {
+        let diagram = parse("SVG\n↓\nresvg + tiny-skia").unwrap();
+        assert_eq!(diagram.nodes.len(), 2);
+        assert_eq!(diagram.nodes[0].text, "SVG");
+        assert_eq!(diagram.nodes[1].text, "resvg + tiny-skia");
+    }
+}
